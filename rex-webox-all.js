@@ -4,7 +4,7 @@
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.weboxall",
   "title": "多源合集",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "requiredVersion": "0.0.1",
   "description": "4 个源（暴风/量子/欧乐/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
   "author": "ddgksf2013",
@@ -20,6 +20,42 @@ var WidgetMetadata = {
     }
   ]
 };
+
+
+// 集数挑选（ukonic 式）：先按集名精确对，再按标题里的集号（第N集/期、EP、区间）对位；
+// 标题带集号却对不上时宁可不出，也不按序号乱取；标题全无集号时才按序号兜底。
+function epNumOf(title) {
+  var s = String(title || "");
+  var bare = s.trim();
+  if (/^\d{1,3}$/.test(bare)) return Number(bare);
+  var m = /第\s*(\d{1,4})\s*[集话期回]/.exec(s);
+  if (m) return Number(m[1]);
+  m = /\bEP\s*(\d{1,4})\b/i.exec(s);
+  if (m) return Number(m[1]);
+  return 0;
+}
+function epRangeOf(title) {
+  var m = /(\d{1,4})\s*[-~]\s*(\d{1,4})\s*[集话期回]/.exec(String(title || ""));
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+function pickEpisodes(episodes, epIdx, episodeName) {
+  if (!episodes || !episodes.length) return [];
+  if (episodeName) {
+    var key = String(episodeName).replace(/\s+/g, "");
+    var named = episodes.filter(function (e) { return String(e.name || "").replace(/\s+/g, "") === key; });
+    if (named.length) return named;
+  }
+  var want = epIdx + 1;
+  var hasNum = false, matched = [];
+  episodes.forEach(function (e) {
+    var n = epNumOf(e.name), r = epRangeOf(e.name);
+    if (n > 0) hasNum = true;
+    if (n === want || (r && want >= r[0] && want <= r[1])) matched.push(e);
+  });
+  if (matched.length) return matched;
+  if (hasNum) return [];
+  return episodes[epIdx] ? [episodes[epIdx]] : [];
+}
 
 function makeMacCMS(cfg) {
 var BASE = cfg.base;
@@ -128,16 +164,16 @@ async function loadDetail(link) {
 // 某条影片在指定集数下的全部线路（优先只给可直链播放的 m3u8/mp4 线路）
 
 
-function resourceForVod(v, epIdx) {
+function resourceForVod(v, epIdx, episodeName) {
   var lines = parseLines(v);
   var all = [];
   lines.forEach(function (l) {
-    var e = l.episodes[epIdx];
-    if (!e) return;
-    all.push({
-      name: TITLE,
-      url: e.url,
-      description: (v.vod_name || "") + " · " + e.name
+    pickEpisodes(l.episodes, epIdx, episodeName).forEach(function (e) {
+      all.push({
+        name: TITLE,
+        url: e.url,
+        description: (v.vod_name || "") + " · " + e.name
+      });
     });
   });
   var direct = all.filter(function (s) { return /\.(m3u8|mp4)(\?|#|$)/i.test(s.url); });
@@ -165,7 +201,7 @@ function seasonOf(s) {
 }
 
 // TMDB 详情页模式：按片名在源站搜索，挑标题最贴合（季数对得上）的一条
-async function findVod(name, season) {
+async function findVod(name, season, year) {
   var data = await apiGet({ ac: "detail", wd: name, pg: 1 });
   var list = (data && data.list) || [];
   if (!list.length && baseTitle(name) !== name) {
@@ -187,6 +223,7 @@ async function findVod(name, season) {
       if (vs !== effSeason) return;
       sc += 10;
     } else if (vs > 1) return;
+    if (year && String(v.vod_year || "").trim() && String(v.vod_year).trim() !== String(year)) return;
     if (sc > bestScore) { bestScore = sc; best = v; }
   });
   return bestScore >= 40 ? best : null;
@@ -210,19 +247,20 @@ async function loadResource(params) {
     var data = await apiGet({ ac: "detail", ids: vodId });
     var v = data && data.list && data.list[0];
     if (!v) return [];
-    return resourceForVod(v, epIdx);
+    return resourceForVod(v, epIdx, params.episodeName);
   }
   // 模式二：TMDB 详情页（只有片名/季/集上下文，按片名搜索匹配）
   var name = String(params.seriesName || params.title || "").trim();
   if (!name) return [];
   if (epIdx < 0) epIdx = 0;
-  var found = await findVod(name, Number(params.season) || 0);
+  var yearM = /((?:19|20)\d{2})/.exec(String(params.year || params.releaseDate || params.airDate || ""));
+  var found = await findVod(name, Number(params.season) || 0, yearM ? yearM[1] : "");
   if (!found) return [];
-  if (String(found.vod_play_url || "").trim()) return resourceForVod(found, epIdx);
+  if (String(found.vod_play_url || "").trim()) return resourceForVod(found, epIdx, params.episodeName);
   var full = await apiGet({ ac: "detail", ids: String(found.vod_id) });
   var fv = full && full.list && full.list[0];
   if (!fv) return [];
-  return resourceForVod(fv, epIdx);
+  return resourceForVod(fv, epIdx, params.episodeName);
 }
   return { loadList: loadList, search: search, loadDetail: loadDetail, loadResource: loadResource };
 }
@@ -398,25 +436,27 @@ function pickBestCard(items, name, season) {
 // 拉详情页，按集汇总全部线路并逐条解析出真实地址（点中的线路排第一）
 
 
-async function sourcesFromDetail(detailUrl, epIdx, tapped) {
+async function sourcesFromDetail(detailUrl, epIdx, tapped, episodeName) {
   var $ = Widget.html.load(await fetchHtml(detailUrl));
   var title = $("a.vodlist_thumb").first().attr("title") || "";
   var groups = parseGroups($);
   var resolved = await Promise.all(groups.map(async function (g, gi) {
-    var ep = g.episodes[epIdx];
-    if (!ep) return null;
-    try {
-      var playUrl = absUrl(ep.href);
-      var media = await resolvePlay(playUrl);
-      return {
-        name: "欧乐影院 · " + g.name,
-        url: media,
-        description: (title ? title + " · " : "") + ep.name + " · " + g.name,
-        _tapped: tapped && playUrl === tapped ? 0 : 1
-      };
-    } catch (e) { return null; }
+    var eps = pickEpisodes(g.episodes, epIdx, episodeName);
+    var parts = await Promise.all(eps.map(async function (ep) {
+      try {
+        var playUrl = absUrl(ep.href);
+        var media = await resolvePlay(playUrl);
+        return {
+          name: "欧乐影院 · " + g.name,
+          url: media,
+          description: (title ? title + " · " : "") + ep.name + " · " + g.name,
+          _tapped: tapped && playUrl === tapped ? 0 : 1
+        };
+      } catch (e) { return null; }
+    }));
+    return parts.filter(function (x) { return !!x; });
   }));
-  var out = resolved.filter(function (x) { return !!x; })
+  var out = resolved.reduce(function (acc, arr) { return acc.concat(arr); }, [])
     .sort(function (a, b) { return a._tapped - b._tapped; });
   out.forEach(function (x) { delete x._tapped; });
   if (!out.length && tapped) {
@@ -447,7 +487,7 @@ async function loadResource(params) {
   var items = await search({ keyword: name, page: 1 });
   var best = pickBestCard(items, name, Number(params.season) || 0);
   if (!best) return [];
-  return sourcesFromDetail(best.link, epIdx, "");
+  return sourcesFromDetail(best.link, epIdx, "", params.episodeName);
 }
   return { loadList: loadList, search: search, loadDetail: loadDetail, loadResource: loadResource };
 })();
@@ -646,25 +686,27 @@ function pickBestCard(items, name, season) {
 // 拉详情页，按集汇总全部线路并逐条解析出真实地址（点中的线路排第一）
 
 
-async function sourcesFromDetail(detailUrl, epIdx, tapped) {
+async function sourcesFromDetail(detailUrl, epIdx, tapped, episodeName) {
   var $ = Widget.html.load(await fetchHtml(detailUrl));
   var title = $(".myui-content__detail h1.title").text().trim();
   var groups = parseGroups($);
   var resolved = await Promise.all(groups.map(async function (g) {
-    var ep = g.episodes[epIdx];
-    if (!ep) return null;
-    try {
-      var playUrl = absUrl(ep.href);
-      var media = await resolvePlay(playUrl);
-      return {
-        name: "独播库 · " + g.name,
-        url: media,
-        description: (title ? title + " · " : "") + ep.name + " · " + g.name,
-        _tapped: tapped && playUrl === tapped ? 0 : 1
-      };
-    } catch (e) { return null; }
+    var eps = pickEpisodes(g.episodes, epIdx, episodeName);
+    var parts = await Promise.all(eps.map(async function (ep) {
+      try {
+        var playUrl = absUrl(ep.href);
+        var media = await resolvePlay(playUrl);
+        return {
+          name: "独播库 · " + g.name,
+          url: media,
+          description: (title ? title + " · " : "") + ep.name + " · " + g.name,
+          _tapped: tapped && playUrl === tapped ? 0 : 1
+        };
+      } catch (e) { return null; }
+    }));
+    return parts.filter(function (x) { return !!x; });
   }));
-  var out = resolved.filter(function (x) { return !!x; })
+  var out = resolved.reduce(function (acc, arr) { return acc.concat(arr); }, [])
     .sort(function (a, b) { return a._tapped - b._tapped; });
   out.forEach(function (x) { delete x._tapped; });
   if (!out.length && tapped) {
@@ -695,7 +737,7 @@ async function loadResource(params) {
   var items = await search({ keyword: name, page: 1 });
   var best = pickBestCard(items, name, Number(params.season) || 0);
   if (!best) return [];
-  return sourcesFromDetail(best.link, epIdx, "");
+  return sourcesFromDetail(best.link, epIdx, "", params.episodeName);
 }
   return { loadList: loadList, search: search, loadDetail: loadDetail, loadResource: loadResource };
 })();
@@ -710,7 +752,7 @@ var IMPLS = {
 async function safeAsync(fn) { try { return await fn(); } catch (e) { return []; } }
 
 function tmdbArgs(slug, params) {
-  var a = { seriesName: params.seriesName, title: params.title, season: params.season, episode: params.episode, type: params.type };
+  var a = { seriesName: params.seriesName, title: params.title, season: params.season, episode: params.episode, type: params.type, episodeName: params.episodeName, year: params.year, releaseDate: params.releaseDate, airDate: params.airDate };
   return a;
 }
 
