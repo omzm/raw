@@ -4,7 +4,7 @@
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.weboxall",
   "title": "多源合集",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "requiredVersion": "0.0.1",
   "description": "4 个源（暴风/无尽/极速/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
   "author": "ddgksf2013",
@@ -68,6 +68,27 @@ function budgetTimeout() {
   return Math.min(6, Math.floor(remain));
 }
 
+
+// 播放地址百分号编码：源站有些地址路径里带中文/空格（如 /HD中字 /、/第01集/），
+// 原样交给播放器是非法 URL 会直接加载失败；这里把非 ASCII 与空格等字符编码，
+// 已合法的字符（含已有的 %XX）一律不动。
+function encodeUrl(u) {
+  u = String(u || "");
+  var SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%";
+  var out = "";
+  for (var i = 0; i < u.length; i++) {
+    var ch = u.charAt(i);
+    var code = u.charCodeAt(i);
+    if (code < 128 && SAFE.indexOf(ch) >= 0) { out += ch; continue; }
+    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < u.length) {
+      var code2 = u.charCodeAt(i + 1);
+      if (code2 >= 0xDC00 && code2 <= 0xDFFF) { out += encodeURIComponent(ch + u.charAt(i + 1)); i++; continue; }
+    }
+    out += encodeURIComponent(ch);
+  }
+  return out;
+}
+
 function makeMacCMS(cfg) {
 var BASE = cfg.base;
 var TITLE = cfg.title;
@@ -108,7 +129,7 @@ function resourceForVod(v, epIdx, episodeName) {
     pickEpisodes(l.episodes, epIdx, episodeName).forEach(function (e) {
       all.push({
         name: TITLE,
-        url: e.url,
+        url: encodeUrl(e.url),
         description: (v.vod_name || "") + " · " + e.name
       });
     });
@@ -374,7 +395,7 @@ async function sourcesFromDetail(detailUrl, epIdx, tapped, episodeName) {
         var media = await resolvePlay(playUrl);
         return {
           name: "独播库 · " + g.name,
-          url: media,
+          url: encodeUrl(media),
           description: (title ? title + " · " : "") + ep.name + " · " + g.name,
           _tapped: tapped && playUrl === tapped ? 0 : 1
         };
@@ -387,7 +408,7 @@ async function sourcesFromDetail(detailUrl, epIdx, tapped, episodeName) {
   out.forEach(function (x) { delete x._tapped; });
   if (!out.length && tapped) {
     var fallback = await resolvePlay(tapped);
-    return [{ name: "独播库", url: fallback }];
+    return [{ name: "独播库", url: encodeUrl(fallback) }];
   }
   return out;
 }
@@ -401,7 +422,7 @@ async function loadResource(params) {
     var pm = /vodplay\/(\d+)-(\d+)-(\d+)\.html/.exec(tapped);
     if (!pm) {
       var single = await resolvePlay(tapped);
-      return [{ name: "独播库", url: single }];
+      return [{ name: "独播库", url: encodeUrl(single) }];
     }
     if (epIdx < 0) epIdx = Number(pm[3]) > 0 ? Number(pm[3]) - 1 : 0;
     return sourcesFromDetail(BASE + "/voddetail/" + pm[1] + ".html", epIdx, tapped);
