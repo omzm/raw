@@ -4,7 +4,7 @@
 var WidgetMetadata = {
   "id": "omzm.rex.feifan",
   "title": "非凡资源",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "requiredVersion": "0.0.1",
   "description": "非凡资源 纯播放源：在 TMDB 详情页按片名自动匹配出源（集号选集＋年份校验，只出 ffm3u8 直链）。",
   "author": "omzm",
@@ -19,6 +19,27 @@ var WidgetMetadata = {
     }
   ]
 };
+
+
+// 播放地址百分号编码：源站有些地址路径里带中文/空格（如 /HD中字 /、/第01集/），
+// 原样交给播放器是非法 URL 会直接加载失败；这里把非 ASCII 与空格等字符编码，
+// 已合法的字符（含已有的 %XX）一律不动。
+function encodeUrl(u) {
+  u = String(u || "");
+  var SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%";
+  var out = "";
+  for (var i = 0; i < u.length; i++) {
+    var ch = u.charAt(i);
+    var code = u.charCodeAt(i);
+    if (code < 128 && SAFE.indexOf(ch) >= 0) { out += ch; continue; }
+    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < u.length) {
+      var code2 = u.charCodeAt(i + 1);
+      if (code2 >= 0xDC00 && code2 <= 0xDFFF) { out += encodeURIComponent(ch + u.charAt(i + 1)); i++; continue; }
+    }
+    out += encodeURIComponent(ch);
+  }
+  return out;
+}
 
 function epNumOf(title) {
   var s = String(title || "");
@@ -103,7 +124,7 @@ function resourceForVod(v, epIdx, episodeName) {
     pickEpisodes(l.episodes, epIdx, episodeName).forEach(function (e) {
       all.push({
         name: TITLE,
-        url: e.url,
+        url: encodeUrl(e.url),
         description: (v.vod_name || "") + " · " + e.name
       });
     });
