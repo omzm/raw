@@ -4,7 +4,7 @@
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.weboxall",
   "title": "多源合集",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "requiredVersion": "0.0.1",
   "description": "4 个源（暴风/无尽/极速/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
   "author": "ddgksf2013",
@@ -57,62 +57,31 @@ function pickEpisodes(episodes, epIdx, episodeName) {
   return episodes[epIdx] ? [episodes[epIdx]] : [];
 }
 
+
+// 时间预算：合集整体 6 秒封顶——到点后不再发起新请求，手头请求的超时也随剩余预算收紧。
+var FAN_DEADLINE = 0;
+function checkBudget() { if (FAN_DEADLINE && Date.now() > FAN_DEADLINE) throw new Error("超出时间预算"); }
+function budgetTimeout() {
+  if (!FAN_DEADLINE) return 6;
+  var remain = (FAN_DEADLINE - Date.now()) / 1000;
+  if (remain < 3) return 3;
+  return Math.min(6, Math.floor(remain));
+}
+
 function makeMacCMS(cfg) {
 var BASE = cfg.base;
 var TITLE = cfg.title;
 
 async function apiGet(extra) {
-  var r = await Widget.http.request({ url: BASE, method: "GET", params: extra, timeout: 10 });
+  checkBudget();
+  var r = await Widget.http.request({ url: BASE, method: "GET", params: extra, timeout: budgetTimeout() });
   return r.data;
 }
 
-function stripHtml(s) {
-  return String(s || "")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, "\"")
-    .trim();
-}
 
-function scoreOf(v) {
-  var s = String(v.vod_score || "");
-  return s && s !== "0.0" && s !== "0" ? s : undefined;
-}
 
-function toItem(v) {
-  return {
-    id: String(v.vod_id),
-    type: "url",
-    link: "vod:" + v.vod_id,
-    title: v.vod_name || "",
-    coverUrl: v.vod_pic || "",
-    subtitle: v.vod_remarks || "",
-    rating: scoreOf(v),
-    releaseDate: v.vod_year || undefined,
-    genreTitle: v.type_name || undefined
-  };
-}
 
-async function loadList(params) {
-  var page = Number(params.page) || 1;
-  var q = { ac: "detail", pg: page };
-  if (params.type) q.t = params.type;
-  var data = await apiGet(q);
-  if (!data || !Array.isArray(data.list)) throw new Error(TITLE + " 接口返回异常");
-  return data.list.map(toItem);
-}
 
-async function search(params) {
-  var page = Number(params.page) || 1;
-  var kw = String(params.keyword || "").trim();
-  if (!kw) return [];
-  var data = await apiGet({ ac: "detail", wd: kw, pg: page });
-  if (!data || !Array.isArray(data.list)) return [];
-  return data.list.map(toItem);
-}
 
 function parseLines(v) {
   var froms = String(v.vod_play_from || "").split("$$$");
@@ -128,38 +97,6 @@ function parseLines(v) {
   }).filter(function (l) { return l.episodes.length; });
 }
 
-async function loadDetail(link) {
-  var m = /^vod:(\d+)$/.exec(String(link || ""));
-  if (!m) throw new Error("无法识别的详情链接");
-  var data = await apiGet({ ac: "detail", ids: m[1] });
-  var v = data && data.list && data.list[0];
-  if (!v) return [];
-  var lines = parseLines(v);
-  var main = null;
-  lines.forEach(function (l) { if (!main || l.episodes.length > main.episodes.length) main = l; });
-  var episodes = (main ? main.episodes : []).map(function (e, ei) {
-    return {
-      id: String(v.vod_id) + "-ep-" + ei,
-      type: "url",
-      title: e.name,
-      episode: ei + 1,
-      link: "vod:" + v.vod_id
-    };
-  });
-  return {
-    id: String(v.vod_id),
-    type: "url",
-    link: link,
-    title: v.vod_name || "",
-    coverUrl: v.vod_pic || "",
-    subtitle: v.vod_remarks || "",
-    description: stripHtml(v.vod_content || v.vod_blurb || ""),
-    releaseDate: v.vod_year || undefined,
-    rating: scoreOf(v),
-    genreTitle: v.type_name || undefined,
-    episodeItems: episodes
-  };
-}
 
 // 某条影片在指定集数下的全部线路（优先只给可直链播放的 m3u8/mp4 线路）
 
@@ -202,12 +139,21 @@ function seasonOf(s) {
 
 // TMDB 详情页模式：按片名在源站搜索，挑标题最贴合（季数对得上）的一条
 async function findVod(name, season, year) {
-  var data = await apiGet({ ac: "detail", wd: name, pg: 1 });
-  var list = (data && data.list) || [];
-  if (!list.length && baseTitle(name) !== name) {
-    data = await apiGet({ ac: "detail", wd: baseTitle(name), pg: 1 });
-    list = (data && data.list) || [];
-  }
+  var base = baseTitle(name);
+  var queries = base !== name ? [name, base] : [name];
+  var datas = await Promise.all(queries.map(function (q) {
+    return apiGet({ ac: "detail", wd: q, pg: 1 }).catch(function () { return null; });
+  }));
+  var list = [];
+  var seenVod = {};
+  datas.forEach(function (d) {
+    ((d && d.list) || []).forEach(function (v) {
+      var k = String((v && v.vod_id) || "");
+      if (k && seenVod[k]) return;
+      if (k) seenVod[k] = true;
+      list.push(v);
+    });
+  });
   var want = normTitle(name);
   var wantBase = normTitle(baseTitle(name));
   var effSeason = season > 0 ? season : seasonOf(name);
@@ -262,7 +208,7 @@ async function loadResource(params) {
   if (!fv) return [];
   return resourceForVod(fv, epIdx, params.episodeName);
 }
-  return { loadList: loadList, search: search, loadDetail: loadDetail, loadResource: loadResource };
+  return { loadResource: loadResource };
 }
 
 var dbkuImpl = (function () {
@@ -278,7 +224,8 @@ function absUrl(href) {
 }
 
 async function fetchHtml(url) {
-  var r = await Widget.http.request({ url: url, method: "GET", headers: { "User-Agent": UA, Referer: BASE + "/" }, timeout: 10 });
+  checkBudget();
+  var r = await Widget.http.request({ url: url, method: "GET", headers: { "User-Agent": UA, Referer: BASE + "/" }, timeout: budgetTimeout() });
   return String(r.data || "");
 }
 
@@ -327,17 +274,6 @@ function parseCards($, listSel) {
   return items;
 }
 
-async function loadList(params) {
-  var page = Number(params.page) || 1;
-  var cat = params.cat || "1";
-  var url = page <= 1
-    ? BASE + "/vodtype/" + cat + ".html"
-    : BASE + "/vodshow/" + cat + "--------" + page + "---.html";
-  var $ = Widget.html.load(await fetchHtml(url));
-  var items = parseCards($, "ul.myui-vodlist li");
-  if (!items.length && page <= 1) throw new Error("独播库列表为空，站点可能已变更");
-  return items;
-}
 
 async function search(params) {
   var kw = String(params.keyword || "").trim();
@@ -369,39 +305,6 @@ function parseGroups($) {
   return groups;
 }
 
-async function loadDetail(link) {
-  var url = String(link || "");
-  var idm = /voddetail\/(\d+)\.html/.exec(url);
-  if (!idm) throw new Error("无法识别的详情链接");
-  var $ = Widget.html.load(await fetchHtml(url));
-  var title = $(".myui-content__detail h1.title").text().trim() || $("title").text().split(" ")[0].trim();
-  var poster = $(".myui-content__thumb .myui-vodlist__thumb img").attr("data-original")
-    || $(".myui-content__thumb a").attr("data-original") || "";
-  var metaDesc = $('meta[name="description"]').attr("content") || "";
-  var desc = metaDesc.replace(/^.*?简介[:：]/, "").trim();
-  if (desc === metaDesc) desc = "";
-  var groups = parseGroups($);
-  var main = null;
-  groups.forEach(function (g) { if (!main || g.episodes.length > main.episodes.length) main = g; });
-  var episodes = (main ? main.episodes : []).map(function (e, ei) {
-    return {
-      id: idm[1] + "-ep-" + ei,
-      type: "url",
-      title: e.name,
-      episode: ei + 1,
-      link: "play:" + absUrl(e.href)
-    };
-  });
-  return {
-    id: idm[1],
-    type: "url",
-    link: url,
-    title: title,
-    coverUrl: poster,
-    description: desc,
-    episodeItems: episodes
-  };
-}
 
 async function resolvePlay(playUrl) {
   var html = await fetchHtml(playUrl);
@@ -512,7 +415,7 @@ async function loadResource(params) {
   if (!best) return [];
   return sourcesFromDetail(best.link, epIdx, "", params.episodeName);
 }
-  return { loadList: loadList, search: search, loadDetail: loadDetail, loadResource: loadResource };
+  return { loadResource: loadResource };
 })();
 
 var ORDER = ["bfzy", "wj", "js", "dbku"];
@@ -532,6 +435,7 @@ function tmdbArgs(slug, params) {
 
 // TMDB 详情页播放：4 个源按片名并行匹配，汇总全部线路；单个源失败不影响其他源。
 async function loadResource(params) {
+  FAN_DEADLINE = Date.now() + 6000;
   var name = String(params.seriesName || params.title || "").trim();
   if (!name) return [];
   var parts = await Promise.all(ORDER.map(function (slug) {
