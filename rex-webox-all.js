@@ -4,9 +4,9 @@
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.weboxall",
   "title": "多源合集",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "requiredVersion": "0.0.1",
-  "description": "4 个源（暴风/量子/欧乐/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
+  "description": "6 个源（暴风/量子/无尽/极速/欧乐/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
   "author": "ddgksf2013",
   "site": "https://ddgksf2013.top/webox/index.json",
   "modules": [
@@ -742,9 +742,11 @@ async function loadResource(params) {
   return { loadList: loadList, search: search, loadDetail: loadDetail, loadResource: loadResource };
 })();
 
-var ORDER = ["bfzy", "lzi", "ole", "dbku"];
+var ORDER = ["bfzy", "lzi", "wj", "js", "ole", "dbku"];
 var IMPLS = {
   bfzy: makeMacCMS({ title: "暴风资源", base: "https://apibfzy.com/api.php/provide/vod" }),
+  wj: makeMacCMS({ title: "无尽资源", base: "https://api.wujinapi.com/api.php/provide/vod" }),
+  js: makeMacCMS({ title: "极速资源", base: "https://jszyapi.com/api.php/provide/vod" }),
   lzi: makeMacCMS({ title: "量子资源", base: "https://cj.lziapi.com/api.php/provide/vod" }),
   ole: oleImpl, dbku: dbkuImpl
 };
@@ -756,7 +758,7 @@ function tmdbArgs(slug, params) {
   return a;
 }
 
-// TMDB 详情页播放：4 个源按片名并行匹配，汇总全部线路；单个源失败不影响其他源。
+// TMDB 详情页播放：6 个源按片名并行匹配，汇总全部线路；单个源失败不影响其他源。
 async function loadResource(params) {
   var name = String(params.seriesName || params.title || "").trim();
   if (!name) return [];
