@@ -4,9 +4,9 @@
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.weboxall",
   "title": "多源合集",
-  "version": "1.11.1",
+  "version": "1.12.0",
   "requiredVersion": "0.0.1",
-  "description": "4 个源（暴风/无尽/极速/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
+  "description": "4 个源（暴风/极速/IKUN/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
   "author": "ddgksf2013",
   "site": "https://ddgksf2013.top/webox/index.json",
   "modules": [
@@ -439,10 +439,10 @@ async function loadResource(params) {
   return { loadResource: loadResource };
 })();
 
-var ORDER = ["bfzy", "wj", "js", "dbku"];
+var ORDER = ["bfzy", "js", "ikun", "dbku"];
 var IMPLS = {
   bfzy: makeMacCMS({ title: "暴风资源", base: "https://apibfzy.com/api.php/provide/vod" }),
-  wj: makeMacCMS({ title: "无尽资源", base: "https://api.wujinapi.com/api.php/provide/vod" }),
+  ikun: makeMacCMS({ title: "IKUN资源", base: "https://ikunzyapi.com/api.php/provide/vod" }),
   js: makeMacCMS({ title: "极速资源", base: "https://jszyapi.com/api.php/provide/vod" }),
   dbku: dbkuImpl
 };
