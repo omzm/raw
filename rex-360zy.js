@@ -1,12 +1,12 @@
-// Rex 模块：360资源（苹果CMS 采集源）
+// Rex 模块：1080P（苹果CMS 采集源）
 // 接口为源站公开的 MacCMS API；纯播放源：在 TMDB 详情页按片名自动搜索匹配出源。
 
 var WidgetMetadata = {
   "id": "omzm.rex.360zy",
-  "title": "360资源",
-  "version": "1.0.2",
+  "title": "1080P",
+  "version": "1.0.3",
   "requiredVersion": "0.0.1",
-  "description": "360资源 纯播放源：在 TMDB 详情页按片名自动匹配出源（集号选集＋年份校验）。",
+  "description": "1080P 纯播放源：在 TMDB 详情页按片名自动匹配出源（集号选集＋年份校验）。",
   "author": "omzm",
   "site": "",
   "modules": [
@@ -67,7 +67,7 @@ function budgetTimeout() {
 
 // 播放地址百分号编码：源站有些地址路径里带中文/空格（如 /HD中字 /、/第01集/），
 var BASE = "https://360zy.com/api.php/provide/vod";
-var TITLE = "360资源";
+var TITLE = "1080P";
 
 async function apiGet(extra) {
   checkBudget();
