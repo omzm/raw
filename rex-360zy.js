@@ -4,7 +4,7 @@
 var WidgetMetadata = {
   "id": "omzm.rex.360zy",
   "title": "1080P-360",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "requiredVersion": "0.0.1",
   "description": "1080P-360 纯播放源：在 TMDB 详情页按片名自动匹配出源（集号选集＋年份校验）。",
   "author": "omzm",
@@ -65,7 +65,6 @@ function budgetTimeout() {
 }
 
 
-// 播放地址百分号编码：源站有些地址路径里带中文/空格（如 /HD中字 /、/第01集/），
 var BASE = "https://360zy.com/api.php/provide/vod";
 var TITLE = "1080P-360";
 
@@ -138,9 +137,12 @@ function seasonOf(s) {
 async function findVod(name, season, year) {
   var base = baseTitle(name);
   var queries = base !== name ? [name, base] : [name];
-  var datas = await Promise.all(queries.map(function (q) {
-    return apiGet({ ac: "detail", wd: q, pg: 1 }).catch(function () { return null; });
-  }));
+  var reqs = [];
+  queries.forEach(function (q) {
+    reqs.push(apiGet({ ac: "detail", wd: q, pg: 1 }).catch(function () { return null; }));
+    reqs.push(apiGet({ ac: "detail", wd: q, pg: 2 }).catch(function () { return null; }));
+  });
+  var datas = await Promise.all(reqs);
   var list = [];
   var seenVod = {};
   datas.forEach(function (d) {
@@ -154,8 +156,7 @@ async function findVod(name, season, year) {
   var want = normTitle(name);
   var wantBase = normTitle(baseTitle(name));
   var effSeason = season > 0 ? season : seasonOf(name);
-  var best = null;
-  var bestScore = 0;
+  var cands = [];
   list.forEach(function (v) {
     var sc = 0;
     if (normTitle(v.vod_name) === want && want) sc = 100;
@@ -167,9 +168,15 @@ async function findVod(name, season, year) {
       sc += 10;
     } else if (vs > 1) return;
     if (year && String(v.vod_year || "").trim() && String(v.vod_year).trim() !== String(year)) return;
-    if (sc > bestScore) { bestScore = sc; best = v; }
+    if (sc >= 40) cands.push({ v: v, sc: sc });
   });
-  return bestScore >= 40 ? best : null;
+  if (!cands.length) return null;
+  cands.sort(function (a, b) { return b.sc - a.sc; });
+  // 优先选带 m3u8/mp4 直链的记录，避免命中只有分享页地址的记录出源却播不了。
+  for (var ci = 0; ci < cands.length; ci++) {
+    if (/\.(m3u8|mp4)([^a-z0-9]|$)/i.test(String(cands[ci].v.vod_play_url || ""))) return cands[ci].v;
+  }
+  return cands[0].v;
 }
 
 async function loadResource(params) {
