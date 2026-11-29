@@ -1,10 +1,10 @@
 // Rex 模块：多源合集
 // 多个源站合并为单个文件的纯播放源模块。
-// TMDB 详情页播放时，9 个源按片名并行匹配，线路汇总在播放资源里供选择。
+// TMDB 详情页播放时，4 个源按片名并行匹配，线路汇总在播放资源里供选择。
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.weboxall",
   "title": "多源合集",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "requiredVersion": "0.0.1",
   "description": "4 个源（暴风/极速/厂长/独播库）合并的纯播放源模块：在 TMDB 详情页按片名自动多源匹配，播放资源里汇总全部线路供选择。",
   "author": "ddgksf2013",
@@ -58,7 +58,7 @@ function pickEpisodes(episodes, epIdx, episodeName) {
 }
 
 
-// 时间预算：合集整体 6 秒封顶——到点后不再发起新请求，手头请求的超时也随剩余预算收紧。
+// 时间预算：合集整体 8 秒封顶——到点后不再发起新请求，手头请求的超时也随剩余预算收紧。
 var FAN_DEADLINE = 0;
 function checkBudget() { if (FAN_DEADLINE && Date.now() > FAN_DEADLINE) throw new Error("超出时间预算"); }
 function budgetTimeout() {
@@ -69,7 +69,6 @@ function budgetTimeout() {
 }
 
 
-// 播放地址百分号编码：源站有些地址路径里带中文/空格（如 /HD中字 /、/第01集/），
 function makeMacCMS(cfg) {
 var BASE = cfg.base;
 var TITLE = cfg.title;
@@ -143,9 +142,12 @@ function seasonOf(s) {
 async function findVod(name, season, year) {
   var base = baseTitle(name);
   var queries = base !== name ? [name, base] : [name];
-  var datas = await Promise.all(queries.map(function (q) {
-    return apiGet({ ac: "detail", wd: q, pg: 1 }).catch(function () { return null; });
-  }));
+  var reqs = [];
+  queries.forEach(function (q) {
+    reqs.push(apiGet({ ac: "detail", wd: q, pg: 1 }).catch(function () { return null; }));
+    reqs.push(apiGet({ ac: "detail", wd: q, pg: 2 }).catch(function () { return null; }));
+  });
+  var datas = await Promise.all(reqs);
   var list = [];
   var seenVod = {};
   datas.forEach(function (d) {
@@ -159,8 +161,7 @@ async function findVod(name, season, year) {
   var want = normTitle(name);
   var wantBase = normTitle(baseTitle(name));
   var effSeason = season > 0 ? season : seasonOf(name);
-  var best = null;
-  var bestScore = 0;
+  var cands = [];
   list.forEach(function (v) {
     var sc = 0;
     if (normTitle(v.vod_name) === want && want) sc = 100;
@@ -172,9 +173,15 @@ async function findVod(name, season, year) {
       sc += 10;
     } else if (vs > 1) return;
     if (year && String(v.vod_year || "").trim() && String(v.vod_year).trim() !== String(year)) return;
-    if (sc > bestScore) { bestScore = sc; best = v; }
+    if (sc >= 40) cands.push({ v: v, sc: sc });
   });
-  return bestScore >= 40 ? best : null;
+  if (!cands.length) return null;
+  cands.sort(function (a, b) { return b.sc - a.sc; });
+  // 优先选带 m3u8/mp4 直链的记录，避免命中只有分享页地址的记录出源却播不了。
+  for (var ci = 0; ci < cands.length; ci++) {
+    if (/\.(m3u8|mp4)([^a-z0-9]|$)/i.test(String(cands[ci].v.vod_play_url || ""))) return cands[ci].v;
+  }
+  return cands[0].v;
 }
 
 async function loadResource(params) {
@@ -364,11 +371,11 @@ function pickBestCard(items, name, season) {
 // 拉详情页，按集汇总全部线路并逐条解析出真实地址（点中的线路排第一）
 
 
-async function sourcesFromDetail(detailUrl, epIdx, tapped, episodeName) {
+async function sourcesFromDetail(detailUrl, epIdx, tapped, episodeName, firstOnly) {
   var $ = Widget.html.load(await fetchHtml(detailUrl));
   var title = $(".myui-content__detail h1.title").text().trim();
   var groups = parseGroups($);
-  var resolved = await Promise.all(groups.map(async function (g) {
+  async function resolveGroup(g) {
     var eps = pickEpisodes(g.episodes, epIdx, episodeName);
     var parts = await Promise.all(eps.map(async function (ep) {
       try {
@@ -383,9 +390,18 @@ async function sourcesFromDetail(detailUrl, epIdx, tapped, episodeName) {
       } catch (e) { return null; }
     }));
     return parts.filter(function (x) { return !!x; });
-  }));
-  var out = resolved.reduce(function (acc, arr) { return acc.concat(arr); }, [])
-    .sort(function (a, b) { return a._tapped - b._tapped; });
+  }
+  var out = [];
+  if (firstOnly) {
+    // 合集 TMDB 模式提速：只解析第一条有目标集的线路，请求数砍半，出源更快更稳。
+    for (var gi = 0; gi < groups.length && !out.length; gi++) {
+      out = await resolveGroup(groups[gi]);
+    }
+  } else {
+    var resolved = await Promise.all(groups.map(resolveGroup));
+    out = resolved.reduce(function (acc, arr) { return acc.concat(arr); }, [])
+      .sort(function (a, b) { return a._tapped - b._tapped; });
+  }
   out.forEach(function (x) { delete x._tapped; });
   if (!out.length && tapped) {
     var fallback = await resolvePlay(tapped);
@@ -415,7 +431,7 @@ async function loadResource(params) {
   var items = await search({ keyword: name, page: 1 });
   var best = pickBestCard(items, name, Number(params.season) || 0);
   if (!best) return [];
-  return sourcesFromDetail(best.link, epIdx, "", params.episodeName);
+  return sourcesFromDetail(best.link, epIdx, "", params.episodeName, true);
 }
   return { loadResource: loadResource };
 })();
@@ -437,7 +453,7 @@ function tmdbArgs(slug, params) {
 
 // TMDB 详情页播放：4 个源按片名并行匹配，汇总全部线路；单个源失败不影响其他源。
 async function loadResource(params) {
-  FAN_DEADLINE = Date.now() + 6000;
+  FAN_DEADLINE = Date.now() + 8000;
   var name = String(params.seriesName || params.title || "").trim();
   if (!name) return [];
   var parts = await Promise.all(ORDER.map(function (slug) {
