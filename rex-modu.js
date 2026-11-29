@@ -1,12 +1,12 @@
-// Rex 模块：1080P（魔都资源，苹果CMS 采集源）
+// Rex 模块：1080P-魔都（魔都资源，苹果CMS 采集源）
 // 接口为源站公开的 MacCMS API；纯播放源：在 TMDB 详情页按片名自动搜索匹配出源。
 
 var WidgetMetadata = {
   "id": "omzm.rex.modu",
-  "title": "1080P",
-  "version": "1.0.1",
+  "title": "1080P-魔都",
+  "version": "1.0.2",
   "requiredVersion": "0.0.1",
-  "description": "1080P 纯播放源：在 TMDB 详情页按片名自动匹配出源（集号选集＋年份校验）。",
+  "description": "1080P-魔都 纯播放源：在 TMDB 详情页按片名自动匹配出源（集号选集＋年份校验）。",
   "author": "omzm",
   "site": "",
   "modules": [
@@ -67,7 +67,7 @@ function budgetTimeout() {
 }
 
 var BASE = "https://www.mdzyapi.com/api.php/provide/vod";
-var TITLE = "1080P";
+var TITLE = "1080P-魔都";
 
 async function apiGet(extra) {
   checkBudget();
