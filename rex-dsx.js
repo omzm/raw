@@ -1,7 +1,7 @@
 var WidgetMetadata = {
   "id": "omzm.rex.dashixiong",
   "title": "大师兄",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "requiredVersion": "0.0.1",
   "description": "大师兄单线路播放源（提取自驰时录模块，只取「大师兄」线路）：在 TMDB 详情页按片名匹配，探测通过才返回。",
   "author": "TG@ZenMoFiShi",
@@ -382,25 +382,6 @@ async function dsPool(items, limit, task) {
 }
 
 // 播放地址百分号编码：源站有些地址路径里带中文/空格（如 /HD中字 /、/第01集/），
-// 原样交给播放器是非法 URL 会直接加载失败；这里把非 ASCII 与空格等字符编码，
-// 已合法的字符（含已有的 %XX）一律不动。
-function encodeUrl(u) {
-  u = String(u || "");
-  var SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%";
-  var out = "";
-  for (var i = 0; i < u.length; i++) {
-    var ch = u.charAt(i);
-    var code = u.charCodeAt(i);
-    if (code < 128 && SAFE.indexOf(ch) >= 0) { out += ch; continue; }
-    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < u.length) {
-      var code2 = u.charCodeAt(i + 1);
-      if (code2 >= 0xDC00 && code2 <= 0xDFFF) { out += encodeURIComponent(ch + u.charAt(i + 1)); i++; continue; }
-    }
-    out += encodeURIComponent(ch);
-  }
-  return out;
-}
-
 async function loadResource(params) {
   params = params || {};
   var wanted = dsText(params.seriesName || params.title), requested = params.episode == null ? 1 : Number(params.episode);
@@ -430,5 +411,5 @@ async function loadResource(params) {
     return Date.now() >= deadline ? null : dsLine(entry.source, entry.episode, dsText(detail.vod_name), deadline);
   });
   var used = {};
-  return all.filter(function (entry) { if (!entry || used[entry.url]) return false; used[entry.url] = true; return true; }).sort(function (a, b) { return a._latency - b._latency; }).map(function (entry) { delete entry._latency; entry.url = encodeUrl(entry.url); return entry; });
+  return all.filter(function (entry) { if (!entry || used[entry.url]) return false; used[entry.url] = true; return true; }).sort(function (a, b) { return a._latency - b._latency; }).map(function (entry) { delete entry._latency; return entry; });
 }
