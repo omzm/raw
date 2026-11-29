@@ -6,7 +6,7 @@
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.bfzy",
   "title": "暴风资源",
-  "version": "1.5.3",
+  "version": "1.5.2",
   "requiredVersion": "0.0.1",
   "description": "暴风资源 纯播放源：在 TMDB 详情页按片名自动匹配出源，播放资源里可选线路。",
   "author": "ddgksf2013",
@@ -92,7 +92,6 @@ function resourceForVod(v, epIdx) {
     if (!e) return;
     all.push({
       name: TITLE,
-      _bad: /[^\x00-\x7F]/.test(e.url) || e.url.indexOf(" ") >= 0 ? 1 : 0,
       url: encodeUrl(e.url),
       description: (v.vod_name || "") + " · " + e.name
     });
@@ -149,38 +148,6 @@ async function findVod(name, season) {
   return bestScore >= 40 ? best : null;
 }
 
-async function findVods(name, season) {
-  var data = await apiGet({ ac: "detail", wd: name, pg: 1 });
-  var list = (data && data.list) || [];
-  if (!list.length && baseTitle(name) !== name) {
-    data = await apiGet({ ac: "detail", wd: baseTitle(name), pg: 1 });
-    list = (data && data.list) || [];
-  }
-  var want = normTitle(name);
-  var wantBase = normTitle(baseTitle(name));
-  var effSeason = season > 0 ? season : seasonOf(name);
-  var scored = [];
-  list.forEach(function (v) {
-    var sc = 0;
-    if (normTitle(v.vod_name) === want && want) sc = 100;
-    else if (wantBase && normTitle(baseTitle(v.vod_name)) === wantBase) sc = 80;
-    if (!sc) return;
-    var vs = seasonOf(v.vod_name);
-    if (effSeason > 1) {
-      if (vs !== effSeason) return;
-      sc += 10;
-    } else if (vs > 1) return;
-    if (sc >= 40) scored.push({ v: v, sc: sc });
-  });
-  scored.sort(function (a, b) { return b.sc - a.sc; });
-  return scored.map(function (x) { return x.v; });
-}
-
-function cleanRes(res) {
-  (res || []).forEach(function (r) { delete r._bad; });
-  return res;
-}
-
 async function loadResource(params) {
   var epIdx = Number(params.episode) > 0 ? Number(params.episode) - 1 : -1;
   // 模式一：来自本模块自己的详情页（link/id 带 vod 编号）
@@ -199,28 +166,17 @@ async function loadResource(params) {
     var data = await apiGet({ ac: "detail", ids: vodId });
     var v = data && data.list && data.list[0];
     if (!v) return [];
-    return cleanRes(resourceForVod(v, epIdx));
+    return resourceForVod(v, epIdx);
   }
   // 模式二：TMDB 详情页（只有片名/季/集上下文，按片名搜索匹配）
   var name = String(params.seriesName || params.title || "").trim();
   if (!name) return [];
   if (epIdx < 0) epIdx = 0;
-  var cands = await findVods(name, Number(params.season) || 0);
-  if (!cands.length) return [];
-  var fallback = null;
-  for (var ci = 0; ci < cands.length; ci++) {
-    var cv = cands[ci];
-    if (!String(cv.vod_play_url || "").trim()) {
-      var full = await apiGet({ ac: "detail", ids: String(cv.vod_id) });
-      cv = full && full.list && full.list[0];
-      if (!cv) continue;
-    }
-    var res = resourceForVod(cv, epIdx);
-    if (!res.length) continue;
-    var hasBad = res.some(function (r) { return r._bad; });
-    cleanRes(res);
-    if (!hasBad) return res;
-    if (!fallback) fallback = res;
-  }
-  return fallback || [];
+  var found = await findVod(name, Number(params.season) || 0);
+  if (!found) return [];
+  if (String(found.vod_play_url || "").trim()) return resourceForVod(found, epIdx);
+  var full = await apiGet({ ac: "detail", ids: String(found.vod_id) });
+  var fv = full && full.list && full.list[0];
+  if (!fv) return [];
+  return resourceForVod(fv, epIdx);
 }
