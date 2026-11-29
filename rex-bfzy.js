@@ -6,7 +6,7 @@
 var WidgetMetadata = {
   "id": "top.ddgksf2013.rex.bfzy",
   "title": "暴风资源",
-  "version": "1.5.2",
+  "version": "1.5.4",
   "requiredVersion": "0.0.1",
   "description": "暴风资源 纯播放源：在 TMDB 详情页按片名自动匹配出源，播放资源里可选线路。",
   "author": "ddgksf2013",
@@ -25,25 +25,6 @@ var WidgetMetadata = {
 
 
 // 播放地址百分号编码：源站有些地址路径里带中文/空格（如 /HD中字 /、/第01集/），
-// 原样交给播放器是非法 URL 会直接加载失败；这里把非 ASCII 与空格等字符编码，
-// 已合法的字符（含已有的 %XX）一律不动。
-function encodeUrl(u) {
-  u = String(u || "");
-  var SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%";
-  var out = "";
-  for (var i = 0; i < u.length; i++) {
-    var ch = u.charAt(i);
-    var code = u.charCodeAt(i);
-    if (code < 128 && SAFE.indexOf(ch) >= 0) { out += ch; continue; }
-    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < u.length) {
-      var code2 = u.charCodeAt(i + 1);
-      if (code2 >= 0xDC00 && code2 <= 0xDFFF) { out += encodeURIComponent(ch + u.charAt(i + 1)); i++; continue; }
-    }
-    out += encodeURIComponent(ch);
-  }
-  return out;
-}
-
 var BASE = "https://apibfzy.com/api.php/provide/vod";
 var TITLE = "暴风资源";
 
@@ -92,7 +73,7 @@ function resourceForVod(v, epIdx) {
     if (!e) return;
     all.push({
       name: TITLE,
-      url: encodeUrl(e.url),
+      url: e.url,
       description: (v.vod_name || "") + " · " + e.name
     });
   });
