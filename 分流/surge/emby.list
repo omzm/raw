@@ -1,5 +1,5 @@
 # Rex / Emby 直连分流 - Surge 版
-# 引用方式: RULE-SET,https://raw.githubusercontent.com/omzm/raw/main/rex-emby-surge.list,DIRECT
+# 引用方式: RULE-SET,https://raw.githubusercontent.com/omzm/raw/main/分流/surge/emby.list,DIRECT
 # 新增直连域名只改这个文件, 配置不用动
 DOMAIN-SUFFIX,fengbao14.com
 DOMAIN-SUFFIX,lzcdn27.com
