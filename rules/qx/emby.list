@@ -1,6 +1,7 @@
 # Emby 分流（Quantumult X 用）
-# 干什么的：下面这些域名走 emby 策略（现在是直连），配置里 filter_remote 引用这个文件
+# 干什么的：下面这些域名走 emby 策略，配置里 filter_remote 引用这个文件
 # 怎么更新：加域名就加一行 host-suffix, 域名, emby；关键词用 host-keyword, 关键词, emby。配置不用动
+# 作者自用只适用于作者本人
 # 最后更新：2026-12-02
 
 # Rex 播放源的 CDN（挡海外 IP，要直连）
