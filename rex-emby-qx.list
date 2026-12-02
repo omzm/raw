@@ -1,0 +1,11 @@
+# Rex / Emby 直连分流 - Quantumult X 版
+# 引用方式: [filter_remote] 加一行指向本文件, force-policy=direct
+# 新增直连域名只改这个文件, 配置不用动
+host-suffix, fengbao14.com, emby
+host-suffix, lzcdn27.com, emby
+host-suffix, ppqrrs.com, emby
+host-suffix, jisuzyv.com, emby
+host-keyword, ffzy, emby
+host-suffix, syemby.com, emby
+host-suffix, cmecloud.cn, emby
+host-suffix, 139.com, emby
