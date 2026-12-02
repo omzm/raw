@@ -1,11 +1,16 @@
-# Emby 分流 - Quantumult X 版
-# 引用方式: [filter_remote] 加一行指向本文件, force-policy=emby
-# 新增直连域名只改这个文件, 配置不用动
+# Emby 分流（Quantumult X 用）
+# 干什么的：下面这些域名走 emby 策略（现在是直连），配置里 filter_remote 引用这个文件
+# 怎么更新：加域名就加一行 host-suffix, 域名, emby；关键词用 host-keyword, 关键词, emby。配置不用动
+# 最后更新：2026-12-02
+
+# Rex 播放源的 CDN（挡海外 IP，要直连）
 host-suffix, fengbao14.com, emby
 host-suffix, lzcdn27.com, emby
 host-suffix, ppqrrs.com, emby
 host-suffix, jisuzyv.com, emby
 host-keyword, ffzy, emby
+
+# 瞬影PRO（只认大陆 IP，要直连）
 host-suffix, syemby.com, emby
 host-suffix, cmecloud.cn, emby
 host-suffix, 139.com, emby
