@@ -1,5 +1,5 @@
 #!name=今日水印相机去开屏广告
-#!desc=拦截今日水印相机开屏广告 SDK 请求（百度联盟/快手/Fancy/酷盈/穿山甲/广点通/推啊），2026-12-12 更新
+#!desc=拦截今日水印相机开屏广告 SDK 请求（百度联盟/快手/Fancy/酷盈/穿山甲/广点通/推啊），2026-12-13 更新
 #!system=ios
 
 [Rule]
@@ -16,3 +16,4 @@ DOMAIN,sdk.e.qq.com,REJECT
 DOMAIN-SUFFIX,tuia.cn,REJECT
 DOMAIN,mssdk.volces.com,REJECT
 DOMAIN,webcast-open.douyin.com,REJECT
+DOMAIN-SUFFIX,pangolin-sdk-toutiao1.com,REJECT
