@@ -13,6 +13,7 @@ host-keyword, ffzy, emby
 host-suffix, czzyplay.com, emby
 host-suffix, dibgrt.com, emby
 host-suffix, dytt-network.com, emby
+host-suffix, taotu.ink, emby
 
 # 瞬影PRO（只认大陆 IP，要直连）
 host-suffix, syemby.com, emby
