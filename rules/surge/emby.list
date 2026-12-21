@@ -14,6 +14,9 @@ DOMAIN-SUFFIX,czzyplay.com
 DOMAIN-SUFFIX,dibgrt.com
 DOMAIN-SUFFIX,dytt-network.com
 DOMAIN-SUFFIX,taotu.ink
+DOMAIN-KEYWORD,dytt
+DOMAIN-SUFFIX,feifei-kan.com
+DOMAIN-KEYWORD,jijiplay
 
 # 瞬影PRO（只认大陆 IP，要直连）
 DOMAIN-SUFFIX,syemby.com
