@@ -2,7 +2,7 @@
 # 干什么的：下面这些域名走 emby 策略（现在是直连），配置里 RULE-SET 引用这个文件
 # 怎么更新：加域名就加一行 DOMAIN-SUFFIX,域名；关键词用 DOMAIN-KEYWORD,关键词。配置不用动
 # 作者自用只适用于作者本人
-# 最后更新：2026-12-14
+# 最后更新：2026-12-21
 
 # Rex 播放源的 CDN（挡海外 IP，要直连）
 DOMAIN-SUFFIX,fengbao14.com
@@ -10,6 +10,7 @@ DOMAIN-SUFFIX,lzcdn27.com
 DOMAIN-SUFFIX,ppqrrs.com
 DOMAIN-SUFFIX,jisuzyv.com
 DOMAIN-KEYWORD,ffzy
+DOMAIN-SUFFIX,czzyplay.com
 
 # 瞬影PRO（只认大陆 IP，要直连）
 DOMAIN-SUFFIX,syemby.com
