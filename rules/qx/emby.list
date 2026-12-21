@@ -11,6 +11,8 @@ host-suffix, ppqrrs.com, emby
 host-suffix, jisuzyv.com, emby
 host-keyword, ffzy, emby
 host-suffix, czzyplay.com, emby
+host-suffix, dibgrt.com, emby
+host-suffix, dytt-network.com, emby
 
 # 瞬影PRO（只认大陆 IP，要直连）
 host-suffix, syemby.com, emby
