@@ -1,0 +1,5 @@
+#!name=PingMe 节点池（宝可梦+花云）
+#!desc=2026-12-22 更新。覆盖 PingMe节点池：只留宝可梦和我的节点（花云），踢掉 7*24 与防失联的死节点，排除香港与流量信息节点。
+
+[Proxy Group]
+PingMe节点池 = load-balance, include-other-group="宝可梦, 我的节点", policy-regex-filter=^(?!.*(香港|🇭🇰|Hong Kong|HK|剩余|流量|套餐|到期|官网|余额|账单|充值|优惠|活动|办理|订购|赠送|积分|续约|退订)).*$, no-alert=0, hidden=0, include-all-proxies=0
